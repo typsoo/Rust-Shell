@@ -1,3 +1,4 @@
+use itertools::Itertools;
 #[allow(unused_imports)]
 use std::io::{self, Write};
 
@@ -11,7 +12,7 @@ fn main() {
 
         let mut input = input.trim().split_whitespace();
         let command = input.next().unwrap_or("");
-        let arguments = input.collect::<String>();
+        let arguments = input.join(" ");
 
         match command {
             "exit" => break,
