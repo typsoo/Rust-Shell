@@ -1,8 +1,11 @@
 use itertools::Itertools;
+use std::collections::HashSet;
 #[allow(unused_imports)]
 use std::io::{self, Write};
 
 fn main() {
+    let builtin_commands = HashSet::from(["exit", "echo", "type"]);
+
     loop {
         display_prompt();
 
@@ -18,6 +21,13 @@ fn main() {
             "exit" => break,
             "echo" => {
                 println!("{}", arguments);
+            }
+            "type" => {
+                if builtin_commands.contains(command) {
+                    println!("{} is a shell builtin", command);
+                } else {
+                    println!("{}: command not found", format!("{}{}", command, arguments));
+                }
             }
             _ => {
                 println!("{}: command not found", format!("{}{}", command, arguments));
