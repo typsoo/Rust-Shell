@@ -4,15 +4,15 @@ use std::io::{self, Write};
 fn main() {
     loop {
         display_prompt();
-        get_input();
+        let mut input = String::new();
+
+        io::stdin().read_line(&mut input).unwrap();
+        let input = input.trim();
+        if input == "exit" {
+            break;
+        }
+        println!("{}: command not found", input);
     }
-}
-
-fn get_input() {
-    let mut input = String::new();
-
-    io::stdin().read_line(&mut input).unwrap();
-    println!("{}: command not found", input.trim());
 }
 
 fn display_prompt() {
