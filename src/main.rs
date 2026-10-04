@@ -1,5 +1,6 @@
 #[allow(unused_imports)]
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::Command;
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 
@@ -12,8 +13,9 @@ fn main() -> Result<(), io::Error> {
 
         io::stdin().read_line(&mut input)?;
 
-        let lines = execute_command(&input);
-        lines.iter().flatten().for_each(|line| println!("{}", line));
+        let lines = execute_command(&input)?;
+        lines.iter().for_each(|line| println!("{}", line));
+
         input.clear();
     }
 }
@@ -30,15 +32,20 @@ fn execute_command(input: &String) -> Result<Vec<String>, io::Error> {
 
         ["type", rest @ ..] => {
             let arguments = rest.join(" ");
-            let message = is_executable_command(&arguments).map_or_else(
+            let message = is_executable(&arguments).map_or_else(
                 || format!("{arguments}: not found"),
                 |location| format!("{arguments} is {}", location.display()),
             );
             Ok(vec![message])
         }
-        [command, arguments @ ..] => match is_executable_command(*command) {
+        [command, arguments @ ..] => match is_executable(*command) {
             Some(path) => {
-                let output = Command::new(path).args(arguments).output()?;
+                let executable_name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or(path.to_str().unwrap_or(""));
+
+                let output = Command::new(executable_name).args(arguments).output()?;
                 let stdout = String::from_utf8_lossy(&output.stdout);
 
                 Ok(stdout.lines().map(str::to_owned).collect())
@@ -49,7 +56,7 @@ fn execute_command(input: &String) -> Result<Vec<String>, io::Error> {
     }
 }
 
-fn is_executable_command(command: &str) -> Option<PathBuf> {
+fn is_executable(command: &str) -> Option<PathBuf> {
     let path = std::env::var("PATH").unwrap_or_default();
 
     std::env::split_paths(&path)
