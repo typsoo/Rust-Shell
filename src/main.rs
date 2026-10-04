@@ -23,10 +23,10 @@ fn main() {
                 println!("{}", arguments);
             }
             "type" => {
-                if builtin_commands.contains(command) {
-                    println!("{} is a shell builtin", command);
+                if builtin_commands.contains(arguments.as_str()) {
+                    println!("{} is a shell builtin", arguments);
                 } else {
-                    println!("{}: command not found", format!("{}{}", command, arguments));
+                    println!("{}: command not found", arguments);
                 }
             }
             _ => {
