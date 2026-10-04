@@ -11,7 +11,7 @@ use std::{
 fn main() -> Result<(), io::Error> {
     let builtin_commands: HashSet<&str> = HashSet::from(["exit", "echo", "type"]);
     let mut input = String::new();
-    let mut path: String = std::env::var("PATH").unwrap_or_default();
+    let path = std::env::var("PATH").unwrap_or_default();
 
     loop {
         print!("$ ");
@@ -19,12 +19,12 @@ fn main() -> Result<(), io::Error> {
 
         io::stdin().read_line(&mut input)?;
 
-        execute_command(&builtin_commands, &input, &mut path);
+        execute_command(&builtin_commands, &input, &path);
         input.clear();
     }
 }
 
-fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &mut String) {
+fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &String) {
     let mut parsed_input = input.trim().split_ascii_whitespace();
 
     let command = parsed_input.next().unwrap_or("");
@@ -53,8 +53,8 @@ fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &mut 
 }
 
 fn is_executable_command(command: &str, path: &str) -> Option<PathBuf> {
-    path.split(':')
-        .map(|directory| Path::new(directory).join(command))
+    std::env::split_paths(path)
+        .map(|directory| directory.join(command))
         .find_map(|candidate| {
             let metadata = fs::metadata(&candidate).ok()?;
 
