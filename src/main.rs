@@ -1,42 +1,65 @@
 use itertools::Itertools;
-use std::collections::HashSet;
 #[allow(unused_imports)]
 use std::io::{self, Write};
+use std::{
+    collections::HashSet,
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+};
 
-fn main() {
-    let builtin_commands = HashSet::from(["exit", "echo", "type"]);
+fn main() -> Result<(), io::Error> {
+    let builtin_commands: HashSet<&str> = HashSet::from(["exit", "echo", "type"]);
+    let mut input = String::new();
+    let mut path: String = std::env::var("PATH").unwrap_or_default();
 
     loop {
-        display_prompt();
+        print!("$ ");
+        io::stdout().flush()?;
 
-        let mut input = String::new();
+        io::stdin().read_line(&mut input)?;
 
-        io::stdin().read_line(&mut input).unwrap();
+        execute_command(&builtin_commands, &input, &mut path);
+        input.clear();
+    }
+}
 
-        let mut input = input.trim().split_whitespace();
-        let command = input.next().unwrap_or("");
-        let arguments = input.join(" ");
+fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &mut String) {
+    let mut parsed_input = input.trim().split_ascii_whitespace();
 
-        match command {
-            "exit" => break,
-            "echo" => {
-                println!("{}", arguments);
+    let command = parsed_input.next().unwrap_or("");
+    let arguments = parsed_input.join(" ");
+
+    match command {
+        "exit" => std::process::exit(0),
+        "echo" => {
+            println!("{}", arguments);
+        }
+        "type" => {
+            if builtin_commands.contains(arguments.as_str()) {
+                println!("{} is a shell builtin", arguments);
+            } else {
+                let message = is_executable_command(&arguments, &path)
+                    .map(|location| format!("{} is {}", arguments, location.display()))
+                    .unwrap_or_else(|| format!("{}: not found", arguments));
+
+                println!("{}", message);
             }
-            "type" => {
-                if builtin_commands.contains(arguments.as_str()) {
-                    println!("{} is a shell builtin", arguments);
-                } else {
-                    println!("{}: not found", arguments);
-                }
-            }
-            _ => {
-                println!("{}: command not found", format!("{}{}", command, arguments));
-            }
+        }
+        _ => {
+            println!("{}: command not found", format!("{}{}", command, arguments));
         }
     }
 }
 
-fn display_prompt() {
-    print!("$ ");
-    io::stdout().flush().unwrap();
+fn is_executable_command(command: &str, path: &str) -> Option<PathBuf> {
+    path.split(':')
+        .map(|directory| Path::new(directory).join(command))
+        .find_map(|candidate| {
+            let metadata = fs::metadata(&candidate).ok()?;
+
+            let is_executable = metadata.is_file() && metadata.permissions().mode() & 0o111 != 0;
+
+            is_executable.then_some(candidate)
+        })
 }
