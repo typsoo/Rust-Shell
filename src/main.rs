@@ -26,7 +26,7 @@ fn main() {
                 if builtin_commands.contains(arguments.as_str()) {
                     println!("{} is a shell builtin", arguments);
                 } else {
-                    println!("{}: command not found", arguments);
+                    println!("{}: not found", arguments);
                 }
             }
             _ => {
