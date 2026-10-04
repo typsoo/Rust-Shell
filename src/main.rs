@@ -1,10 +1,9 @@
-use itertools::Itertools;
 #[allow(unused_imports)]
 use std::io::{self, Write};
-use std::{collections::HashSet, fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use std::process::Command;
+use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 
 fn main() -> Result<(), io::Error> {
-    let builtin_commands: HashSet<&str> = HashSet::from(["exit", "echo", "type"]);
     let mut input = String::new();
 
     loop {
@@ -13,36 +12,40 @@ fn main() -> Result<(), io::Error> {
 
         io::stdin().read_line(&mut input)?;
 
-        execute_command(&builtin_commands, &input);
+        let lines = execute_command(&input);
+        lines.iter().flatten().for_each(|line| println!("{}", line));
         input.clear();
     }
 }
 
-fn execute_command(builtin_commands: &HashSet<&str>, input: &String) {
-    let mut parsed_input = input.trim().split_ascii_whitespace();
+fn execute_command(input: &String) -> Result<Vec<String>, io::Error> {
+    let parsed_input = input.split_ascii_whitespace().collect::<Vec<_>>();
 
-    let command = parsed_input.next().unwrap_or("");
-    let arguments = parsed_input.join(" ");
-
-    match command {
-        "exit" => std::process::exit(0),
-        "echo" => {
-            println!("{}", arguments);
+    match parsed_input.as_slice() {
+        ["exit", ..] => std::process::exit(0),
+        ["echo", rest @ ..] => Ok(vec![rest.join(" ")]),
+        ["type", rest @ ("type" | "echo" | "exit"), ..] => {
+            Ok(vec![format!("{} is a shell builtin", rest)])
         }
-        "type" => {
-            if builtin_commands.contains(arguments.as_str()) {
-                println!("{} is a shell builtin", arguments);
-            } else {
-                let message = is_executable_command(&arguments)
-                    .map(|location| format!("{} is {}", arguments, location.display()))
-                    .unwrap_or_else(|| format!("{}: not found", arguments));
 
-                println!("{}", message);
+        ["type", rest @ ..] => {
+            let arguments = rest.join(" ");
+            let message = is_executable_command(&arguments).map_or_else(
+                || format!("{arguments}: not found"),
+                |location| format!("{arguments} is {}", location.display()),
+            );
+            Ok(vec![message])
+        }
+        [command, arguments @ ..] => match is_executable_command(*command) {
+            Some(path) => {
+                let output = Command::new(path).args(arguments).output()?;
+                let stdout = String::from_utf8_lossy(&output.stdout);
+
+                Ok(stdout.lines().map(str::to_owned).collect())
             }
-        }
-        _ => {
-            println!("{}: command not found", format!("{}{}", command, arguments));
-        }
+            None => Ok(vec![format!("{}: command not found", *command)]),
+        },
+        _ => Ok(vec!["".to_string()]),
     }
 }
 
