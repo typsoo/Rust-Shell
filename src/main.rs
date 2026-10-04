@@ -4,14 +4,27 @@ use std::io::{self, Write};
 fn main() {
     loop {
         display_prompt();
+
         let mut input = String::new();
 
         io::stdin().read_line(&mut input).unwrap();
-        let input = input.trim();
-        if input == "exit" {
-            break;
+
+        let mut input = input.trim().split_whitespace();
+        let command = input.next().unwrap_or("");
+        let arguments = input.collect::<String>();
+
+        match command {
+            "exit" => break,
+            "echo" => {
+                println!("{}", arguments);
+            }
+            _ => {
+                println!(
+                    "{}: command not found",
+                    format!("{} {}", command, arguments)
+                );
+            }
         }
-        println!("{}: command not found", input);
     }
 }
 
