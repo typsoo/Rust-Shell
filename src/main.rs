@@ -1,17 +1,11 @@
 use itertools::Itertools;
 #[allow(unused_imports)]
 use std::io::{self, Write};
-use std::{
-    collections::HashSet,
-    fs,
-    os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashSet, fs, os::unix::fs::PermissionsExt, path::PathBuf};
 
 fn main() -> Result<(), io::Error> {
     let builtin_commands: HashSet<&str> = HashSet::from(["exit", "echo", "type"]);
     let mut input = String::new();
-    let path = std::env::var("PATH").unwrap_or_default();
 
     loop {
         print!("$ ");
@@ -19,12 +13,12 @@ fn main() -> Result<(), io::Error> {
 
         io::stdin().read_line(&mut input)?;
 
-        execute_command(&builtin_commands, &input, &path);
+        execute_command(&builtin_commands, &input);
         input.clear();
     }
 }
 
-fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &String) {
+fn execute_command(builtin_commands: &HashSet<&str>, input: &String) {
     let mut parsed_input = input.trim().split_ascii_whitespace();
 
     let command = parsed_input.next().unwrap_or("");
@@ -39,7 +33,7 @@ fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &Stri
             if builtin_commands.contains(arguments.as_str()) {
                 println!("{} is a shell builtin", arguments);
             } else {
-                let message = is_executable_command(&arguments, &path)
+                let message = is_executable_command(&arguments)
                     .map(|location| format!("{} is {}", arguments, location.display()))
                     .unwrap_or_else(|| format!("{}: not found", arguments));
 
@@ -52,8 +46,10 @@ fn execute_command(builtin_commands: &HashSet<&str>, input: &String, path: &Stri
     }
 }
 
-fn is_executable_command(command: &str, path: &str) -> Option<PathBuf> {
-    std::env::split_paths(path)
+fn is_executable_command(command: &str) -> Option<PathBuf> {
+    let path = std::env::var("PATH").unwrap_or_default();
+
+    std::env::split_paths(&path)
         .map(|directory| directory.join(command))
         .find_map(|candidate| {
             let metadata = fs::metadata(&candidate).ok()?;
