@@ -20,10 +20,7 @@ fn main() {
                 println!("{}", arguments);
             }
             _ => {
-                println!(
-                    "{}: command not found",
-                    format!("{} {}", command, arguments)
-                );
+                println!("{}: command not found", format!("{}{}", command, arguments));
             }
         }
     }
