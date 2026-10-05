@@ -2,6 +2,7 @@ use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -49,7 +50,10 @@ fn execute_command(input: &str) -> io::Result<()> {
             match find_executable(command) {
                 Some(path) => {
                     // Запуск по полному пути с наследованием потоков ввода/вывода
-                    Command::new(&path).args(arguments).status()?;
+                    Command::new(&path)
+                        .arg0(&command)
+                        .args(arguments)
+                        .status()?;
                 }
                 None => {
                     println!("{}: command not found", command);
