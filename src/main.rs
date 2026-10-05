@@ -15,7 +15,7 @@ fn main() -> io::Result<()> {
 
         let bytes_read = io::stdin().read_line(&mut input)?;
         if bytes_read == 0 {
-            break; // Обработка EOF (Ctrl+D)
+            break;
         }
 
         execute_command(input.trim())?;
@@ -29,7 +29,7 @@ fn execute_command(input: &str) -> io::Result<()> {
     let args: Vec<&str> = input.split_ascii_whitespace().collect();
 
     match args.as_slice() {
-        [] => Ok(()), // Пустая строка — ничего не делаем
+        [] => Ok(()),
         ["exit", ..] => std::process::exit(0),
         ["echo", rest @ ..] => {
             println!("{}", rest.join(" "));
@@ -49,7 +49,6 @@ fn execute_command(input: &str) -> io::Result<()> {
         [command, arguments @ ..] => {
             match find_executable(command) {
                 Some(path) => {
-                    // Запуск по полному пути с наследованием потоков ввода/вывода
                     Command::new(&path)
                         .arg0(&command)
                         .args(arguments)
