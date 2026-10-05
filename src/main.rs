@@ -1,8 +1,9 @@
 #[allow(unused_imports)]
 use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf}; // Подключаем расширение для Unix
 
 fn main() -> Result<(), io::Error> {
     let mut input = String::new();
@@ -13,8 +14,9 @@ fn main() -> Result<(), io::Error> {
 
         io::stdin().read_line(&mut input)?;
 
-        let lines = execute_command(&input)?;
-        lines.iter().for_each(|line| println!("{}", line));
+        execute_command(&input)?
+            .iter()
+            .for_each(|line| println!("{}", line));
 
         input.clear();
     }
@@ -43,9 +45,9 @@ fn execute_command(input: &String) -> Result<Vec<String>, io::Error> {
                 let executable_name = path
                     .file_name()
                     .and_then(|name| name.to_str())
-                    .unwrap_or(path.to_str().unwrap_or(""));
+                    .unwrap_or("");
 
-                let output = Command::new(executable_name).args(arguments).output()?;
+                let output = Command::new(&path).arg0(command).args(arguments).output()?;
                 let stdout = String::from_utf8_lossy(&output.stdout);
 
                 Ok(stdout.lines().map(str::to_owned).collect())
