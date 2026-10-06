@@ -18,15 +18,16 @@ fn main() -> io::Result<()> {
             break;
         }
 
-        execute_command(input.trim())?;
+        let parsed_input = parse_line(&input);
+        execute_command(&parsed_input)?;
         input.clear();
     }
 
     Ok(())
 }
 
-fn execute_command(input: &str) -> io::Result<()> {
-    let args: Vec<&str> = input.split_ascii_whitespace().collect();
+fn execute_command(args: &[String]) -> io::Result<()> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match args.as_slice() {
         [] => Ok(()),
@@ -72,4 +73,52 @@ fn find_executable(command: &str) -> Option<PathBuf> {
             fs::metadata(candidate)
                 .is_ok_and(|meta| meta.is_file() && (meta.permissions().mode() & 0o111 != 0))
         })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum State {
+    Normal,
+    InSingleQuote,
+    InDoubleQuote,
+}
+
+fn parse_line(input: &str) -> Vec<String> {
+    let mut parsed_input: Vec<String> = Vec::new();
+    let mut state = State::Normal;
+    let mut current_arg = String::new();
+    let mut in_token = false;
+
+    for c in input.trim_end().chars() {
+        match (state, c) {
+            (State::Normal, '\'') => {
+                state = State::InSingleQuote;
+                in_token = true;
+            }
+            (State::Normal, c) if c.is_ascii_whitespace() => {
+                if in_token {
+                    parsed_input.push(std::mem::take(&mut current_arg));
+                    in_token = false;
+                }
+            }
+            (State::Normal, c) => {
+                current_arg.push(c);
+                in_token = true;
+            }
+
+            (State::InSingleQuote, '\'') => {
+                state = State::Normal;
+            }
+            (State::InSingleQuote, c) => {
+                current_arg.push(c);
+            }
+
+            _ => {}
+        }
+    }
+
+    if in_token {
+        parsed_input.push(current_arg);
+    }
+
+    parsed_input
 }
