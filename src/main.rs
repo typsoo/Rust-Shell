@@ -124,6 +124,9 @@ fn parse_line(input: &str) -> Vec<String> {
             (State::InDoubleQuote(false), '"') => {
                 state = State::Normal;
             }
+            (State::InDoubleQuote(false), '\\') => {
+                state = State::InDoubleQuote(true);
+            }
             (State::InDoubleQuote(true), c) => {
                 current_arg.push(c);
                 state = State::InDoubleQuote(false);
