@@ -94,6 +94,11 @@ fn parse_line(input: &str) -> Vec<String> {
                 state = State::InSingleQuote;
                 in_token = true;
             }
+            (State::Normal, '"') => {
+                state = State::InDoubleQuote;
+                in_token = true;
+            }
+
             (State::Normal, c) if c.is_ascii_whitespace() => {
                 if in_token {
                     parsed_input.push(std::mem::take(&mut current_arg));
@@ -108,11 +113,12 @@ fn parse_line(input: &str) -> Vec<String> {
             (State::InSingleQuote, '\'') => {
                 state = State::Normal;
             }
-            (State::InSingleQuote, c) => {
+            (State::InDoubleQuote, '"') => {
+                state = State::Normal;
+            }
+            (State::InSingleQuote | State::InDoubleQuote, c) => {
                 current_arg.push(c);
             }
-
-            _ => {}
         }
     }
 
