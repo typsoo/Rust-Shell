@@ -80,6 +80,7 @@ enum State {
     Normal,
     InSingleQuote,
     InDoubleQuote,
+    AfterBackslash,
 }
 
 fn parse_line(input: &str) -> Vec<String> {
@@ -90,6 +91,13 @@ fn parse_line(input: &str) -> Vec<String> {
 
     for c in input.trim_end().chars() {
         match (state, c) {
+            (State::Normal, '\\') => {
+                state = State::AfterBackslash;
+            }
+            (State::AfterBackslash, c) => {
+                current_arg.push(c);
+                state = State::Normal;
+            }
             (State::Normal, '\'') => {
                 state = State::InSingleQuote;
                 in_token = true;
