@@ -79,7 +79,7 @@ fn find_executable(command: &str) -> Option<PathBuf> {
 enum State {
     Normal,
     InSingleQuote,
-    InDoubleQuote,
+    InDoubleQuote(bool),
     AfterBackslash,
 }
 
@@ -103,7 +103,7 @@ fn parse_line(input: &str) -> Vec<String> {
                 in_token = true;
             }
             (State::Normal, '"') => {
-                state = State::InDoubleQuote;
+                state = State::InDoubleQuote(false);
                 in_token = true;
             }
 
@@ -121,10 +121,14 @@ fn parse_line(input: &str) -> Vec<String> {
             (State::InSingleQuote, '\'') => {
                 state = State::Normal;
             }
-            (State::InDoubleQuote, '"') => {
+            (State::InDoubleQuote(false), '"') => {
                 state = State::Normal;
             }
-            (State::InSingleQuote | State::InDoubleQuote, c) => {
+            (State::InDoubleQuote(true), c) => {
+                current_arg.push(c);
+                state = State::InDoubleQuote(false);
+            }
+            (State::InSingleQuote | State::InDoubleQuote(false), c) => {
                 current_arg.push(c);
             }
         }
