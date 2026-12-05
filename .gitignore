@@ -8,3 +8,15 @@ target/
 
 # MSVC Windows builds of rustc generate these, which store debugging information
 *.pdb
+
+.agents
+assets
+learning-records
+reference
+lessons
+
+MISSION.md
+NOTES.md
+RESOURCES.md
+
+/skills

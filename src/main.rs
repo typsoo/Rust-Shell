@@ -1,67 +1,101 @@
+use codecrafters_shell::errors::ShellError;
+use codecrafters_shell::parser::{Command, parse_line};
 use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command as ProcessCommand, ExitCode};
 
-fn main() -> io::Result<()> {
+fn main() -> ExitCode {
     let mut input = String::new();
+    let mut last_status: u8 = 0;
 
     loop {
         print!("$ ");
-        io::stdout().flush()?;
-
-        let bytes_read = io::stdin().read_line(&mut input)?;
-        if bytes_read == 0 {
-            break;
+        if let Err(err) = io::stdout().flush() {
+            eprintln!("shell: {err}");
+            return ExitCode::from(1);
         }
 
-        let parsed_input = parse_line(&input);
-        execute_command(&parsed_input)?;
         input.clear();
+
+        match io::stdin().read_line(&mut input) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(err) => {
+                eprintln!("shell: {err}");
+                return ExitCode::from(1);
+            }
+        };
+
+
+
+        match parse_line(&input) {
+            Ok(Some(command)) if command.program == "exit" => break,
+            Ok(Some(command)) => match execute_command(&command) {
+                Ok(code) => last_status = code,
+                Err(err) => {
+                    eprintln!("shell: {err}");
+                    last_status = err.exit_code();
+                }
+            },
+            Ok(None) => {}
+            Err(err) => {
+                let err = ShellError::from(err);
+                eprintln!("shell: {err}");
+                last_status = err.exit_code();
+            }
+        }
     }
 
-    Ok(())
+    ExitCode::from(last_status)
 }
 
-fn execute_command(args: &[String]) -> io::Result<()> {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-
-    match args.as_slice() {
-        [] => Ok(()),
-        ["exit", ..] => std::process::exit(0),
-        ["echo", rest @ ..] => {
-            println!("{}", rest.join(" "));
-            Ok(())
+fn execute_command(command: &Command) -> Result<u8, ShellError> {
+    match command.program.as_str() {
+        "exit" => Ok(0),
+        "echo" => {
+            println!("{}", command.args.join(" "));
+            Ok(0)
         }
-        ["type", cmd] if matches!(*cmd, "type" | "echo" | "exit") => {
-            println!("{cmd} is a shell builtin");
-            Ok(())
-        }
-        ["type", cmd] => {
-            match find_executable(cmd) {
-                Some(path) => println!("{cmd} is {}", path.display()),
-                None => println!("{cmd}: not found"),
-            }
-            Ok(())
-        }
-        [command, arguments @ ..] => {
-            match find_executable(command) {
-                Some(path) => {
-                    Command::new(&path)
-                        .arg0(&command)
-                        .args(arguments)
-                        .status()?;
-                }
-                None => {
-                    println!("{}: command not found", command);
-                }
-            }
-            Ok(())
-        }
+        "type" => execute_type(&command.args),
+        program => run_external(program, &command.args),
     }
+}
+
+fn execute_type(args: &[String]) -> Result<u8, ShellError> {
+    let [cmd] = args else {
+        return run_external("type", args);
+    };
+
+    if matches!(cmd.as_str(), "type" | "echo" | "exit") {
+        println!("{cmd} is a shell builtin");
+        Ok(0)
+    } else if let Some(path) = find_executable(cmd) {
+        println!("{cmd} is {}", path.display());
+        Ok(0)
+    } else {
+        println!("{cmd}: not found");
+        Ok(1)
+    }
+}
+
+fn run_external(program: &str, args: &[String]) -> Result<u8, ShellError> {
+
+    let Some(path) = find_executable(program) else {
+        return Err(ShellError::CommandNotFound(program.to_string()));
+    };
+    let status = ProcessCommand::new(&path)
+        .arg0(program)
+        .args(args)
+        .status()?;
+
+    let code = status.code().and_then(|c|
+        u8::try_from(c).ok()).unwrap_or(1);
+
+    Ok(code)
 }
 
 fn find_executable(command: &str) -> Option<PathBuf> {
@@ -73,73 +107,4 @@ fn find_executable(command: &str) -> Option<PathBuf> {
             fs::metadata(candidate)
                 .is_ok_and(|meta| meta.is_file() && (meta.permissions().mode() & 0o111 != 0))
         })
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum State {
-    Normal,
-    InSingleQuote,
-    InDoubleQuote(bool),
-    AfterBackslash,
-}
-
-fn parse_line(input: &str) -> Vec<String> {
-    let mut parsed_input: Vec<String> = Vec::new();
-    let mut state = State::Normal;
-    let mut current_arg = String::new();
-    let mut in_token = false;
-
-    for c in input.trim_end().chars() {
-        match (state, c) {
-            (State::Normal, '\\') => {
-                state = State::AfterBackslash;
-            }
-            (State::AfterBackslash, c) => {
-                current_arg.push(c);
-                state = State::Normal;
-            }
-            (State::Normal, '\'') => {
-                state = State::InSingleQuote;
-                in_token = true;
-            }
-            (State::Normal, '"') => {
-                state = State::InDoubleQuote(false);
-                in_token = true;
-            }
-
-            (State::Normal, c) if c.is_ascii_whitespace() => {
-                if in_token {
-                    parsed_input.push(std::mem::take(&mut current_arg));
-                    in_token = false;
-                }
-            }
-            (State::Normal, c) => {
-                current_arg.push(c);
-                in_token = true;
-            }
-
-            (State::InSingleQuote, '\'') => {
-                state = State::Normal;
-            }
-            (State::InDoubleQuote(false), '"') => {
-                state = State::Normal;
-            }
-            (State::InDoubleQuote(false), '\\') => {
-                state = State::InDoubleQuote(true);
-            }
-            (State::InDoubleQuote(true), c) => {
-                current_arg.push(c);
-                state = State::InDoubleQuote(false);
-            }
-            (State::InSingleQuote | State::InDoubleQuote(false), c) => {
-                current_arg.push(c);
-            }
-        }
-    }
-
-    if in_token {
-        parsed_input.push(current_arg);
-    }
-
-    parsed_input
 }
