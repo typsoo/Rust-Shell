@@ -9,13 +9,19 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let mut input = String::new();
 
-    let mut shell = Shell::default();
+    let mut shell = match Shell::new() {
+        Ok(shell) => shell,
+        Err(err) => {
+            eprintln!("{}", err);
+            return ExitCode::FAILURE;
+        }
+    };
+
     let mut stdout = io::stdout();
 
     loop {
         print!("$ ");
         if let Err(err) = io::stdout().flush() {
-            eprintln!("huj {err}");
             return ExitCode::from(1);
         }
 
@@ -25,7 +31,7 @@ fn main() -> ExitCode {
             Ok(0) => break,
             Ok(n) => n,
             Err(err) => {
-                eprintln!("shell: {err}");
+                eprintln!("{err}");
                 return ExitCode::from(1);
             }
         };
@@ -35,7 +41,7 @@ fn main() -> ExitCode {
                 Ok(ControlFlow::Continue(_)) => {}
                 Ok(ControlFlow::Break(code)) => return ExitCode::from(code),
                 Err(err) => {
-                    eprintln!("shell: {err}");
+                    eprintln!("{err}");
                     shell.set_last_status(err.exit_code());
                 }
             },

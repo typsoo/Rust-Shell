@@ -15,6 +15,12 @@ pub enum ShellError {
 
     #[error(transparent)]
     Io(#[from] std::io::Error),
+
+    #[error("cd: No such file or directory: {0}")]
+    NoSuchDirectory(String),
+
+    #[error("cd: {0}: Not a directory")]
+    NotADirectory(String),
 }
 
 impl ShellError {
@@ -24,6 +30,7 @@ impl ShellError {
             Self::CommandNotFound(_) => 127,
             Self::PermissionDenied(_) => 126,
             Self::Io(_) => 1,
+            Self::NoSuchDirectory(_) | Self::NotADirectory(_) => 1,
         }
     }
 }
@@ -38,7 +45,10 @@ mod tests {
 
     #[test]
     fn exit_codes_match_unix_conventions() {
-        assert_eq!(ShellError::from(ParseError::UnterminatedQuote).exit_code(), 2);
+        assert_eq!(
+            ShellError::from(ParseError::UnterminatedQuote).exit_code(),
+            2
+        );
         assert_eq!(ShellError::CommandNotFound("foo".into()).exit_code(), 127);
         assert_eq!(
             ShellError::PermissionDenied(PathBuf::from("/tmp/secret")).exit_code(),
@@ -49,7 +59,10 @@ mod tests {
             1
         );
 
-        println!("{}", ShellError::PermissionDenied(PathBuf::from("/tmp/secret")));
+        println!(
+            "{}",
+            ShellError::PermissionDenied(PathBuf::from("/tmp/secret"))
+        );
         ShellError::PermissionDenied(PathBuf::from("/tmp/secret"));
     }
 }
