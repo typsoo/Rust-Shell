@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::builtins::Builtin;
 use crate::errors::ShellError;
 use crate::exec;
-use crate::parser::Command;
+use crate::parser::{Command, Stream};
 
 #[derive(Debug)]
 pub struct Shell {
@@ -44,7 +44,22 @@ impl Shell {
         out: &mut impl Write,
     ) -> Result<ControlFlow<u8>, ShellError> {
         if let Some(builtin) = Builtin::from_name(&command.program) {
-            return match builtin.run(&command.args, &mut self.cwd, self.last_status, out)? {
+            let mut stdout_file = None;
+            for redir in &command.redirects {
+                let file = exec::open_redirect(redir, &self.cwd)?;
+                if redir.stream == Stream::Stdout {
+                    stdout_file = Some(file);
+                }
+            }
+
+            let flow = match stdout_file {
+                Some(mut file) => {
+                    builtin.run(&command.args, &mut self.cwd, self.last_status, &mut file)?
+                }
+                None => builtin.run(&command.args, &mut self.cwd, self.last_status, out)?,
+            };
+
+            return match flow {
                 ControlFlow::Continue(status) => {
                     self.last_status = status;
                     Ok(ControlFlow::Continue(()))
@@ -53,7 +68,12 @@ impl Shell {
             };
         }
 
-        let code = exec::run_external(&command.program, &command.args, &self.cwd)?;
+        let code = exec::run_external(
+            &command.program,
+            &command.args,
+            &command.redirects,
+            &self.cwd,
+        )?;
         self.last_status = code;
         Ok(ControlFlow::Continue(()))
     }

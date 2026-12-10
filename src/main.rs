@@ -1,5 +1,5 @@
 use codecrafters_shell::errors::ShellError;
-use codecrafters_shell::parser::{Command, parse_line};
+use codecrafters_shell::parser::parse_line;
 use codecrafters_shell::shell::Shell;
 use std::io::{self, Write};
 use std::ops::ControlFlow;
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
 
     loop {
         print!("$ ");
-        if let Err(err) = io::stdout().flush() {
+        if let Err(_err) = io::stdout().flush() {
             return ExitCode::from(1);
         }
 

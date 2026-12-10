@@ -7,7 +7,7 @@ use crate::exec;
 
 pub(super) fn run(args: &[String], cwd: &Path, out: &mut impl Write) -> Result<u8, ShellError> {
     let [cmd] = args else {
-        return exec::run_external("type", args, cwd);
+        return exec::run_external("type", args, &[], cwd);
     };
 
     if Builtin::from_name(cmd).is_some() {
