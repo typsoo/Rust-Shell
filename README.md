@@ -1,35 +1,69 @@
-[![progress-banner](https://backend.codecrafters.io/progress/shell/151947f9-d33b-4e72-98e1-4d51e51f72e8)](https://app.codecrafters.io/users/typsoo?r=2qF)
+# Rust Shell
 
-This is a starting point for Rust solutions to the
-["Build Your Own Shell" Challenge](https://app.codecrafters.io/courses/shell/overview).
+This project started from the [CodeCrafters "Build Your Own Shell"](https://app.codecrafters.io/courses/shell/overview)
+challenge and was then developed independently as a playground for practicing Rust architecture: layered modules, typed
+error handling, process I/O, and automated testing.
 
-In this challenge, you'll build your own POSIX compliant shell that's capable of
-interpreting shell commands, running external programs and builtin commands like
-cd, pwd, echo and more. Along the way, you'll learn about shell command parsing,
-REPLs, builtin commands, and more.
+## Features
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+- **REPL & exit codes:** interactive prompt, clean `EOF` / `exit` handling, and Unix exit statuses.
+- **Parser:** state-machine tokenizer handling single quotes, double quotes, backslash escaping, redirections, and
+  pipelines.
+- **Built-in commands:**
+    - `echo` — prints arguments
+    - `type` — identifies shell builtins and resolves executables in `PATH`
+    - `pwd` — prints the shell's current working directory
+    - `cd` — supports absolute paths, relative paths, `..`, `~`, and `~/...`
+    - `exit` — exits cleanly with the last command's status code
+- **External commands:** resolves executables from `PATH` and runs them with the shell's working directory.
+- **Redirections:** `>`, `1>`, `>>`, `1>>`, `2>`, and `2>>` for both built-ins and external commands.
+- **Pipelines:** multi-stage pipelines (`cmd1 | cmd2 | cmd3`) using `Stdio::piped()`, concurrent `.spawn()`.
+- **Typed errors:** `ParseError` and `ShellError` printed to `stderr` while keeping the REPL alive.
+- **Testing:** unit tests for parsing and error codes plus end-to-end CLI integration tests.
 
-# Passing the first stage
+## Project Structure
 
-The entry point for your `shell` implementation is in `src/main.rs`. Study and
-uncomment the relevant code, then run the command below to execute the tests on
-our servers:
+```text
+src/
+├── main.rs            # Thin REPL entrypoint
+├── lib.rs             # Library root
+├── parser.rs          # Tokenizer and parser
+├── shell.rs           # Shell state 
+├── builtins.rs        # Builtin enum and dispatcher
+├── builtins/
+│   ├── cd.rs          # cd implementation 
+│   └── type_cmd.rs    # type implementation
+├── exec.rs            # PATH lookup, redirections, external commands & pipelines
+└── errors.rs          # ShellError and Unix exit-code mapping
 
-```sh
-codecrafters submit
+tests/
+└── cli.rs             # End-to-end CLI integration tests
 ```
 
-Time to move on to the next stage!
+## Running
 
-# Stage 2 & beyond
+```sh
+cargo run
+```
 
-Note: This section is for stages 2 and beyond.
+Example session:
 
-1. Ensure you have `cargo (1.96)` installed locally
-1. Run `./your_program.sh` to run your program, which is implemented in
-   `src/main.rs`. This command compiles your Rust project, so it might be slow
-   the first time you run it. Subsequent runs will be fast.
-1. Run `codecrafters submit` to submit your solution to CodeCrafters. Test
-   output will be streamed to your terminal.
+```sh
+$ pwd
+/home/user/project
+$ cd /tmp
+$ echo "hello world" > out.txt
+$ cat out.txt | wc -w
+1
+$ type cd
+cd is a shell builtin
+$ exit
+```
+
+## Checks & Tests
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
