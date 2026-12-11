@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         };
 
         match parse_line(&input) {
-            Ok(Some(command)) => match shell.execute(&command, &mut stdout) {
+            Ok(Some(pipeline)) => match shell.execute(&pipeline, &mut stdout) {
                 Ok(ControlFlow::Continue(_)) => {}
                 Ok(ControlFlow::Break(code)) => return ExitCode::from(code),
                 Err(err) => {

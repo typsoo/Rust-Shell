@@ -37,6 +37,12 @@ pub enum ParseError {
     UnterminatedQuote,
     #[error("syntax error: missing redirect target")]
     MissingRedirectTarget,
+    #[error("syntax error: missing pipe target")]
+    EmptyPipeSegment,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct Pipeline {
+    pub commands: Vec<Command>,
 }
 
 fn tokenize(input: &str) -> Result<Vec<String>, ParseError> {
@@ -104,14 +110,39 @@ fn tokenize(input: &str) -> Result<Vec<String>, ParseError> {
     Ok(parsed_input)
 }
 
-pub fn parse_line(input: &str) -> Result<Option<Command>, ParseError> {
-    let mut tokens = tokenize(input)?.into_iter();
-    let Some(program) = tokens.next() else {
+pub fn parse_line(input: &str) -> Result<Option<Pipeline>, ParseError> {
+    let tokens = tokenize(input)?;
+    if tokens.is_empty() {
         return Ok(None);
-    };
+    }
 
-    let mut redirects: Vec<Redirection> = Vec::new();
-    let mut args: Vec<String> = Vec::new();
+    let mut commands = Vec::new();
+    let mut current = Vec::new();
+
+    for token in tokens {
+        if token == "|" {
+            if current.is_empty() {
+                return Err(ParseError::EmptyPipeSegment);
+            }
+            commands.push(parse_command(std::mem::take(&mut current))?);
+        } else {
+            current.push(token);
+        }
+    }
+
+    if current.is_empty() {
+        return Err(ParseError::EmptyPipeSegment);
+    }
+    commands.push(parse_command(current)?);
+
+    Ok(Some(Pipeline { commands }))
+}
+
+fn parse_command(tokens: Vec<String>) -> Result<Command, ParseError> {
+    let mut tokens = tokens.into_iter();
+    let mut words = Vec::new();
+    let mut redirects = Vec::new();
+
     while let Some(token) = tokens.next() {
         if let Some((stream, mode)) = parse_redirect(&token) {
             let target = tokens.next().ok_or(ParseError::MissingRedirectTarget)?;
@@ -121,15 +152,20 @@ pub fn parse_line(input: &str) -> Result<Option<Command>, ParseError> {
                 target,
             });
         } else {
-            args.push(token);
+            words.push(token);
         }
     }
 
-    Ok(Some(Command {
+    let mut words = words.into_iter();
+    let Some(program) = words.next() else {
+        return Err(ParseError::EmptyPipeSegment);
+    };
+
+    Ok(Command {
         program,
-        args,
+        args: words.collect(),
         redirects,
-    }))
+    })
 }
 
 fn parse_redirect(token: &str) -> Option<(Stream, RedirectMode)> {
@@ -143,13 +179,19 @@ fn parse_redirect(token: &str) -> Option<(Stream, RedirectMode)> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{Command, ParseError, RedirectMode, Redirection, Stream, parse_line};
+    use super::{Command, ParseError, Pipeline, RedirectMode, Redirection, Stream, parse_line};
 
     fn command(program: &str, args: &[&str]) -> Command {
         Command {
             program: program.to_string(),
             args: args.iter().map(|arg| arg.to_string()).collect(),
             redirects: Vec::new(),
+        }
+    }
+
+    fn single(program: &str, args: &[&str]) -> Pipeline {
+        Pipeline {
+            commands: vec![command(program, args)],
         }
     }
 
@@ -167,20 +209,20 @@ mod tests {
     fn splits_program_and_args() {
         assert_eq!(
             parse_line("echo hello world\n"),
-            Ok(Some(command("echo", &["hello", "world"])))
+            Ok(Some(single("echo", &["hello", "world"])))
         );
     }
 
     #[test]
     fn program_without_args() {
-        assert_eq!(parse_line("echo"), Ok(Some(command("echo", &[]))));
+        assert_eq!(parse_line("echo"), Ok(Some(single("echo", &[]))));
     }
 
     #[test]
     fn keeps_spaces_in_single_quotes() {
         assert_eq!(
             parse_line("echo 'hello world'"),
-            Ok(Some(command("echo", &["hello world"])))
+            Ok(Some(single("echo", &["hello world"])))
         );
     }
 
@@ -188,7 +230,7 @@ mod tests {
     fn keeps_spaces_in_double_quotes() {
         assert_eq!(
             parse_line("echo \"hello world\""),
-            Ok(Some(command("echo", &["hello world"])))
+            Ok(Some(single("echo", &["hello world"])))
         );
     }
 
@@ -196,20 +238,20 @@ mod tests {
     fn backslash_escapes_space() {
         assert_eq!(
             parse_line("echo hello\\ world"),
-            Ok(Some(command("echo", &["hello world"])))
+            Ok(Some(single("echo", &["hello world"])))
         );
     }
 
     #[test]
     fn empty_quotes_produce_empty_argument() {
-        assert_eq!(parse_line("echo ''"), Ok(Some(command("echo", &[""]))));
+        assert_eq!(parse_line("echo ''"), Ok(Some(single("echo", &[""]))));
     }
 
     #[test]
     fn adjacent_quotes_join_into_one_argument() {
         assert_eq!(
             parse_line("echo \"a\"'b'"),
-            Ok(Some(command("echo", &["ab"])))
+            Ok(Some(single("echo", &["ab"])))
         );
     }
 
@@ -217,7 +259,7 @@ mod tests {
     fn trailing_whitespace_is_ignored() {
         assert_eq!(
             parse_line("echo hi   \n"),
-            Ok(Some(command("echo", &["hi"])))
+            Ok(Some(single("echo", &["hi"])))
         );
     }
 
@@ -225,7 +267,7 @@ mod tests {
     fn keeps_multiple_spaces_inside_quotes() {
         assert_eq!(
             parse_line("echo \"a  b\""),
-            Ok(Some(command("echo", &["a  b"])))
+            Ok(Some(single("echo", &["a  b"])))
         );
     }
 
@@ -257,13 +299,15 @@ mod tests {
     fn parses_stdout_truncate_redirect() {
         assert_eq!(
             parse_line("echo hi > out.txt"),
-            Ok(Some(Command {
-                program: "echo".into(),
-                args: vec!["hi".into()],
-                redirects: vec![Redirection {
-                    stream: Stream::Stdout,
-                    mode: RedirectMode::Truncate,
-                    target: "out.txt".into(),
+            Ok(Some(Pipeline {
+                commands: vec![Command {
+                    program: "echo".into(),
+                    args: vec!["hi".into()],
+                    redirects: vec![Redirection {
+                        stream: Stream::Stdout,
+                        mode: RedirectMode::Truncate,
+                        target: "out.txt".into(),
+                    }],
                 }],
             }))
         );
@@ -273,21 +317,23 @@ mod tests {
     fn parses_stdout_append_and_stderr_redirects() {
         assert_eq!(
             parse_line("echo hi 1>> out.txt 2> err.txt"),
-            Ok(Some(Command {
-                program: "echo".into(),
-                args: vec!["hi".into()],
-                redirects: vec![
-                    Redirection {
-                        stream: Stream::Stdout,
-                        mode: RedirectMode::Append,
-                        target: "out.txt".into(),
-                    },
-                    Redirection {
-                        stream: Stream::Stderr,
-                        mode: RedirectMode::Truncate,
-                        target: "err.txt".into(),
-                    },
-                ],
+            Ok(Some(Pipeline {
+                commands: vec![Command {
+                    program: "echo".into(),
+                    args: vec!["hi".into()],
+                    redirects: vec![
+                        Redirection {
+                            stream: Stream::Stdout,
+                            mode: RedirectMode::Append,
+                            target: "out.txt".into(),
+                        },
+                        Redirection {
+                            stream: Stream::Stderr,
+                            mode: RedirectMode::Truncate,
+                            target: "err.txt".into(),
+                        },
+                    ],
+                }],
             }))
         );
     }
@@ -296,13 +342,15 @@ mod tests {
     fn parses_stderr_append_redirect() {
         assert_eq!(
             parse_line("ls /nope 2>> err.txt"),
-            Ok(Some(Command {
-                program: "ls".into(),
-                args: vec!["/nope".into()],
-                redirects: vec![Redirection {
-                    stream: Stream::Stderr,
-                    mode: RedirectMode::Append,
-                    target: "err.txt".into(),
+            Ok(Some(Pipeline {
+                commands: vec![Command {
+                    program: "ls".into(),
+                    args: vec!["/nope".into()],
+                    redirects: vec![Redirection {
+                        stream: Stream::Stderr,
+                        mode: RedirectMode::Append,
+                        target: "err.txt".into(),
+                    }],
                 }],
             }))
         );
@@ -313,6 +361,38 @@ mod tests {
         assert_eq!(
             parse_line("echo hi >"),
             Err(ParseError::MissingRedirectTarget)
+        );
+    }
+
+    #[test]
+    fn parses_multi_stage_pipeline() {
+        assert_eq!(
+            parse_line("cat a | grep rust | wc -l"),
+            Ok(Some(Pipeline {
+                commands: vec![
+                    command("cat", &["a"]),
+                    command("grep", &["rust"]),
+                    command("wc", &["-l"]),
+                ],
+            }))
+        );
+    }
+
+    #[test]
+    fn leading_pipe_is_error() {
+        assert_eq!(parse_line("| echo hi"), Err(ParseError::EmptyPipeSegment));
+    }
+
+    #[test]
+    fn trailing_pipe_is_error() {
+        assert_eq!(parse_line("echo hi |"), Err(ParseError::EmptyPipeSegment));
+    }
+
+    #[test]
+    fn double_pipe_is_error() {
+        assert_eq!(
+            parse_line("echo a | | wc -l"),
+            Err(ParseError::EmptyPipeSegment)
         );
     }
 }
